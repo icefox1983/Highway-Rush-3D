@@ -854,7 +854,7 @@ function start(){
   intro.hidden=true;ov.hidden=true;
   for(const L of S.cars)L.forEach(retire);
   document.body.classList.remove('crashed');crk.style.opacity=0;mirrorsOn(true);
-  setDist();S=fresh();populate();S.running=true;musicStart();hud();
+  setDist();S=fresh();populate();S.running=true;gc('hr3d-start-'+MODE,1);musicStart();hud();
 }
 function finish(){
   const over=-S.rem/S.vP*3600,ta=START+S.t-over;S.t-=over;S.rem=0;S.over=true;S.running=false;S.sig=0;S.pending=false;
@@ -870,7 +870,7 @@ function finish(){
   +`<div class="stats"><div><b>${(avg*UK()).toFixed(1)}</b><span>${T.avg}</span></div><div><b>${S.changes}</b><span>${T.changes}</span></div><div><b>${Math.round(S.fastT/S.t*100)}%</b><span>${T.fast}</span></div></div>
   <p style="opacity:.8;font-size:14px">${T.best(fmt(nb,true))}</p>${chalLine({t:ta-START})}
   <button class="go" id="go">${T.again}</button><button class="ghost" id="sharebtn">${T.shareBtn}</button><button class="ghost" id="howto">${T.how}</button>`;
-  RES={m:MODE,t:Math.round(ta-START),d,g:START+TRIP-ta,shot:snap()};
+  RES={m:MODE,t:Math.round(ta-START),d,g:START+TRIP-ta,shot:snap()};gc('hr3d-arrive-'+MODE+(d<=0?'-ontime':'-late'),1);
   $('go').onclick=start;$('sharebtn').onclick=sharePoster;$('howto').onclick=()=>{ov.hidden=true;intro.hidden=false};ov.hidden=false;hud();
 }
 function signal(dir){
@@ -904,7 +904,7 @@ function crashNow(){
   <p style="font-size:19px">${T.crashP(T.lane[C.tg],(mi*UK()).toFixed(1),fmt(START+S.t))}</p>
   <div class="stats"><div><b>${(mi*UK()).toFixed(1)}</b><span>${T.miles}</span></div><div><b>${S.changes}</b><span>${T.changes}</span></div><div><b>${(Math.max(mi,b)*UK()).toFixed(1)}</b><span>${T.furthest}</span></div></div>
   ${chalLine({mi})}<button class="go" id="go">${T.again}</button><button class="ghost" id="sharebtn">${T.shareBtn}</button><button class="ghost" id="howto">${T.how}</button>`;
-  RES={m:MODE,mi,shot:null};
+  RES={m:MODE,mi,shot:null};gc('hr3d-crash',1);
   setTimeout(()=>{if(!S.crashed)return;RES.shot=snap();document.body.classList.add('lost');ov.hidden=false},2600);
   $('go').onclick=start;$('sharebtn').onclick=sharePoster;$('howto').onclick=()=>{ov.hidden=true;intro.hidden=false};hud();
 }
@@ -3320,6 +3320,10 @@ const SHARE=(()=>{
   return{link,qr,rr,cover,wrap,show};
 })();
 
+/* ===== play statistics (GoatCounter, no cookies, no personal data); skipped for automated browsers ===== */
+function gc(p,ev){try{if(navigator.webdriver)return;const src=location.protocol==='file:'?'offline':/github\.io$/.test(location.hostname)?'':location.hostname.split('.').slice(-2).join('.');
+  const q=new URLSearchParams({p:(src?'['+src+'] ':'')+p,t:document.title,r:ev?'':document.referrer,s:[screen.width,screen.height,devicePixelRatio||1].join(','),rnd:Math.random().toString(36).slice(2)});if(ev)q.set('e','true');
+  const i=new Image();i.src='https://icefox1983.goatcounter.com/count?'+q.toString()}catch(e){}}
 /* ===== sharing: score poster with QR code, and challenge links (?m=commute|city&t=seconds after 7:00 or &mi=miles) ===== */
 const CANON='https://icefox1983.github.io/Highway-Rush-3D/';let RES=null;
 const CH=(()=>{try{const q=new URLSearchParams(location.search),m=q.get('m');if(m!=='city'&&m!=='commute')return null;
@@ -3332,7 +3336,7 @@ function chalLine(r){if(!CH||CH.m!==MODE)return'';const T=L();
 function snap(){try{render();const c=document.createElement('canvas'),w=900,h=Math.round(w*VH/VW);c.width=w;c.height=h;const g=c.getContext('2d');
   g.drawImage(renderer.domElement,0,0,w,h);if(S.crashed&&crk.width)g.drawImage(crk,0,0,w,h);return c}catch(e){return null}}
 function sharePoster(){
-  if(!RES)return;const T=L(),zh=LANG==='zh',W=1080,H=1500,c=document.createElement('canvas');c.width=W;c.height=H;const g=c.getContext('2d');
+  if(!RES)return;gc('hr3d-share-'+(RES.t!=null?'arrive':'crash'),1);const T=L(),zh=LANG==='zh',W=1080,H=1500,c=document.createElement('canvas');c.width=W;c.height=H;const g=c.getContext('2d');
   const F=(w,px)=>`${w} ${px}px system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif`;
   g.fillStyle='#11141a';g.fillRect(0,0,W,H);
   if(RES.shot){SHARE.cover(g,RES.shot,0,0,W,720);const gr=g.createLinearGradient(0,420,0,760);gr.addColorStop(0,'rgba(17,20,26,0)');gr.addColorStop(1,'#11141a');g.fillStyle=gr;g.fillRect(0,420,W,340)}
@@ -3404,6 +3408,7 @@ function applyLang(){
   const bg=$('begin');bg.textContent=bg.disabled?T.loading:T.start;if(S)hud();
 }
 if(CH)MODE=CH.m;
+gc('/Highway-Rush-3D/');if(CH)gc('hr3d-challenge-open',1);
 document.querySelectorAll('.mode').forEach(b=>b.onclick=()=>setMode(b.dataset.m));
 $('lang').onclick=()=>{LANG=LANG==='zh'?'en':'zh';try{localStorage.setItem('hr3d-lang',LANG)}catch(e){}applyLang()};
 setMode(MODE);
