@@ -329,19 +329,19 @@ const KIT=(()=>{
     for(let i=0;i<keys.length-1;i++){const a=keys[i],b=keys[i+1];if(t<=b[0]){const f=ease((t-a[0])/(b[0]-a[0]||1));return [t,a[1]+(b[1]-a[1])*f,a[2]+(b[2]-a[2])*f,a[3]+(b[3]-a[3])*f]}}
     return keys[keys.length-1];
   }
-  function loft(keys,L,W,n,N=30,M=24){
-    const t0=keys[0][0],t1=keys[keys.length-1][0],pos=[],idx=[];
+  function loft(keys,L,W,n,N=30,M=24,cls){
+    const t0=keys[0][0],t1=keys[keys.length-1][0],pos=[],idx=[],idx2=[],ts=[];
     for(let i=0;i<N;i++){
-      const u=i/(N-1),t=t0+(t1-t0)*(.5-.5*Math.cos(Math.PI*u)),[,yb,yt,hf]=sample(keys,t),z=(t-.5)*L,yc=(yb+yt)/2,hh=(yt-yb)/2,hw=hf*W/2;
+      const u=i/(N-1),t=t0+(t1-t0)*(.5-.5*Math.cos(Math.PI*u));ts.push(t);const [,yb,yt,hf]=sample(keys,t),z=(t-.5)*L,yc=(yb+yt)/2,hh=(yt-yb)/2,hw=hf*W/2;
       for(let j=0;j<M;j++){const a=j/M*2*Math.PI,c=Math.cos(a),s=Math.sin(a);
         pos.push(hw*Math.sign(c)*Math.pow(Math.abs(c),2/n),yc+hh*Math.sign(s)*Math.pow(Math.abs(s),2/n),z)}
     }
-    for(let i=0;i<N-1;i++)for(let j=0;j<M;j++){const a=i*M+j,b=i*M+(j+1)%M,c=a+M,d=b+M;idx.push(a,b,c,b,d,c)}
+    for(let i=0;i<N-1;i++)for(let j=0;j<M;j++){const a=i*M+j,b=i*M+(j+1)%M,c=a+M,d=b+M;let gl=false;if(cls){const tc=(ts[i]+ts[i+1])/2,ac=(j+.5)/M*2*Math.PI,[,yb,yt]=sample(keys,tc),sn=Math.sin(ac),y=(yb+yt)/2+(yt-yb)/2*Math.sign(sn)*Math.pow(Math.abs(sn),2/n);gl=cls(tc,ac,yt-y)}(gl?idx2:idx).push(a,b,c,b,d,c)}
     // end caps
     for(const [ring,flip] of [[0,1],[N-1,0]]){const ci=pos.length/3;let cx=0,cy=0,cz=0;for(let j=0;j<M;j++){cx+=pos[(ring*M+j)*3];cy+=pos[(ring*M+j)*3+1];cz+=pos[(ring*M+j)*3+2]}pos.push(cx/M,cy/M,cz/M);
       for(let j=0;j<M;j++){const a=ring*M+j,b=ring*M+(j+1)%M;flip?idx.push(ci,b,a):idx.push(ci,a,b)}}
     const uv=[];for(let i=0;i<pos.length;i+=3)uv.push(pos[i]/W+.5,(pos[i+2]/L)+.5);
-    const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.setIndex(idx);g.computeVertexNormals();return g;
+    const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));const nA=idx.length;g.setIndex(idx.concat(idx2));if(cls){g.addGroup(0,nA,0);g.addGroup(nA,idx2.length,1)}g.computeVertexNormals();return g;
   }
   // body styles: lower body, greenhouse (glass), roof cap, wheels [z fractions], wheel radius, height
   const STYLES={
@@ -364,20 +364,27 @@ const KIT=(()=>{
   const TRIM=new THREE.MeshStandardMaterial({color:'#18191c',roughness:.6});
   const HEAD=new THREE.MeshStandardMaterial({color:'#fff6dc',emissive:'#ffe9b0',emissiveIntensity:1.4});
   const cache={};
-  function geos(name){
-    if(cache[name])return cache[name];const s=STYLES[name];
-    const g={body:loft(s.body,s.L,s.W,s.n,34,28),cab:loft(s.cab,s.L,s.W,s.n+.6,24,24)};
-    const rk=s.cab.filter(k=>k[0]>=s.roof[0]&&k[0]<=s.roof[1]).map(k=>[k[0],k[2]-.07,k[2]+.03,k[3]*.95]);
-    if(rk.length>=2)g.roof=loft(rk,s.L,s.W,6,16,20);
+  function geos(name,moon){
+    const key=name+(moon?'+moon':'');if(cache[key])return cache[key];const s=STYLES[name];
+    // cabin: one smooth shell; each face is either paint (roof, pillars) or glass (windows)
+    const r0=s.roof[0],r1=s.roof[1],bp=(r0+r1)/2,mr0=r0+(r1-r0)*.18,mr1=r0+(r1-r0)*(name==='sedan'||name==='pickup'?.62:.45);
+    const cls=(t,a,depth)=>{const sn=Math.sin(a),cs=Math.abs(Math.cos(a)),inRoof=t>r0&&t<r1;
+      if(cs>.85&&Math.abs(t-bp)<.02)return false;              // B pillar
+      if(!inRoof&&cs>.62&&cs<.9&&sn>-.2)return false;          // A and C pillars
+      if(sn<0)return true;                                     // lower half: glass down to the body shoulder
+      if(inRoof&&sn>.8)return moon&&t>mr0&&t<mr1&&cs<.3;       // roof panel -> paint (or moonroof glass)
+      if(inRoof&&depth<.055)return false;                      // thin roof edge above the side windows
+      return true};                                            // glass
+    const g={body:loft(s.body,s.L,s.W,s.n,34,28),cab:loft(s.cab,s.L,s.W,s.n+.6,44,64,cls)};
     const tire=new THREE.CylinderGeometry(s.r,s.r,.24,22);tire.rotateZ(Math.PI/2);
     const well=new THREE.CylinderGeometry(s.r+.09,s.r+.09,.16,22,1,false,0,Math.PI);well.rotateZ(Math.PI/2);well.rotateX(Math.PI/2);g.well=well;
     const hub=new THREE.CylinderGeometry(s.r*.18,s.r*.18,.28,10);hub.rotateZ(Math.PI/2);g.hub=hub;
     const rim=new THREE.CylinderGeometry(s.r*.6,s.r*.6,.27,16);rim.rotateZ(Math.PI/2);g.tire=tire;g.rim=rim;
-    return cache[name]=g;
+    return cache[key]=g;
   }
-  return {STYLES,loft,build(name,paint,tail){
-    const s=STYLES[name],g=geos(name),grp=new THREE.Group(),add=(geo,mat,x=0,y=0,z=0)=>{const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);grp.add(m);return m};
-    add(g.body,paint);add(g.cab,GLASS);if(g.roof)add(g.roof,paint);
+  return {STYLES,loft,build(name,paint,tail,moon=Math.random()<.4){
+    const s=STYLES[name],g=geos(name,moon),grp=new THREE.Group(),add=(geo,mat,x=0,y=0,z=0)=>{const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);grp.add(m);return m};
+    add(g.body,paint);add(g.cab,[paint,GLASS]);
     for(const f of s.wz)for(const sd of[-1,1]){const z=(f-.5)*s.L,x=sd*(s.W/2-.1);add(g.well,TRIM,sd*(s.W/2-.07),s.r+.03,z);add(g.tire,TIRE,x,s.r,z);add(g.rim,RIM,x+sd*.006,s.r,z);add(g.hub,TRIM,x+sd*.012,s.r,z)}
     const B=new THREE.BoxGeometry(1,1,1),box=(w,h,l,x,y,z,m)=>{const o=add(B,m,x,y,z);o.scale.set(w,h,l);return o};
     const rear=s.body[s.body.length-2],ry=rear[2]-.1,front=s.body[1];
@@ -568,8 +575,12 @@ function populate(){
   for(const L of S.cars)L.forEach(retire);
   for(let i=0;i<3;i++){
     const L=[];let s=AV+BUF;
-    while(s>-(BV+BUF)){const c=mkCar();c.s=s-c.len/2;L.push(c);s-=c.len+c.d0}
-    S.cars[i]=i===S.lane?L.filter(c=>{const ok=Math.abs(c.s)>(c.len+PLEN)/2+.5;if(!ok)retire(c);return ok}):L;
+    // each car starts exactly at its OWN preferred gap behind the car ahead (using the leader's gap made
+    // followers brake or surge right at the start, which could push the car ahead back onto your bumper)
+    let prev=null;
+    while(true){const c=mkCar();c.s=prev?prev.s-prev.len/2-c.d0-c.len/2:s-c.len/2;if(c.s+c.len/2<-(BV+BUF)){retire(c);break}L.push(c);prev=c}
+    // your lane: leave a real gap ahead (inside the 'pull away' zone the car ahead gets pinned to your bumper)
+    S.cars[i]=i===S.lane?L.filter(c=>{const ok=Math.abs(c.s)>(c.len+PLEN)/2+(c.s>0?1.4:.6);if(!ok)retire(c);return ok}):L;
   }
 }
 const eta=()=>START+S.t+S.rem/BASE*3600;
@@ -627,7 +638,7 @@ function traffic(dt){
       let tgt=0,fast=false;
       if(lead){const gap=(lead.s-lead.len/2)-(c.s+c.len/2);tgt=clamp(lDv+(gap-c.d0)*3,-10,3.5)}
       if((inLane||room)&&c.s>=0&&(j===L.length-1||L[j+1].s<0)){
-        const ga=(c.s-c.len/2)-PLEN/2,want=room?.4:.8;
+        const ga=(c.s-c.len/2)-PLEN/2,want=room?.4:1;
         if(ga<want){tgt=Math.max(tgt,Math.max(0,pDv)+clamp((want-ga)*(room?7:4),.6,room?6:3.5));fast=room}
       }
       c.tgt=tgt;
