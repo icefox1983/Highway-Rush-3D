@@ -96,7 +96,6 @@ canvas.gl{position:fixed;inset:0;width:100%;height:100%;display:block}
   <span><kbd>M</kbd> music on/off</span>
  </div>
  <button class="start" id="begin" disabled>Loading 3D…</button>
- <p style="margin:14px 0 0;text-align:center;color:#8d97a1;font-size:13px">Car models: Car Kit by Kenney (kenney.nl), public domain (CC0).</p>
 </div>
 </section>
 
@@ -129,8 +128,6 @@ body.lost::after{content:'';position:fixed;inset:0;z-index:8;pointer-events:none
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
 <script type="module">
 import * as THREE from 'three';
-import {GLTFLoader} from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/loaders/GLTFLoader.js';
-import {MeshoptDecoder} from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/libs/meshopt_decoder.module.js';
 {
 const $=id=>document.getElementById(id);
 /* ===== game constants: identical to the top-down Highway Rush ===== */
@@ -211,9 +208,17 @@ function inst(geo,mat,n){const m=new THREE.InstancedMesh(geo,mat,n);m.instanceMa
 const DASHP=12,DASHN=36,dash=inst(BOXG,new THREE.MeshStandardMaterial({color:'#f1f1ec',emissive:'#ffffff',emissiveIntensity:.12}),DASHN*2);
 const POSTP=4,POSTN=90,posts=inst(BOXG,new THREE.MeshStandardMaterial({color:'#6b7078'}),POSTN*2);
 const TREEN=150,TREER=640;
-const trunk=inst(new THREE.CylinderGeometry(.25,.35,2.4,6),new THREE.MeshStandardMaterial({color:'#4a3426'}),TREEN);
-const crown=inst(new THREE.ConeGeometry(2.6,7,7),new THREE.MeshStandardMaterial({color:'#2c4a2a',roughness:1}),TREEN);
-const trees=Array.from({length:TREEN},(_,i)=>({x:(hash(i)<.5?-1:1)*(ROADW/2+SH+6+hash(i+3)*70),z:hash(i+7)*TREER,s:.7+hash(i+11)*.9}));
+function lumpy(geo,amt,seed){const p=geo.attributes.position;for(let i=0;i<p.count;i++){const x=p.getX(i),y=p.getY(i),z=p.getZ(i),n=1+amt*(hash(seed+x*3.1+y*5.7+z*7.3)-.5);p.setXYZ(i,x*n,y*n,z*n)}geo.computeVertexNormals();return geo}
+const leafM=new THREE.MeshStandardMaterial({roughness:.95,flatShading:true});
+const trunk=inst(new THREE.CylinderGeometry(.18,.3,3,7),new THREE.MeshStandardMaterial({color:'#4a3628',roughness:1}),TREEN);
+const blobs=inst(lumpy(new THREE.IcosahedronGeometry(1,2),.35,1),leafM,TREEN*4);
+const tiers=inst(lumpy(new THREE.ConeGeometry(1,1.4,9,2),.25,5),leafM,TREEN*4);
+const LEAF=['#3e5f2c','#4b6b30','#35552b','#566f34','#2f4d2a','#5d7a3a','#445f2e'];
+const trees=Array.from({length:TREEN},(_,i)=>{const pine=hash(i+21)<.28,s=.75+hash(i+11)*.8,col=new THREE.Color(LEAF[Math.floor(hash(i+31)*LEAF.length)]);
+  const parts=pine?[0,1,2,3].map(k=>({dx:0,dy:2.2+k*1.35,dz:0,r:2.1-k*.45,h:2.2})):Array.from({length:4},(_,k)=>({dx:(hash(i*4+k)-.5)*2.4,dy:3.6+hash(i*4+k+50)*1.8,dz:(hash(i*4+k+90)-.5)*2.4,r:1.5+hash(i*4+k+130)*.9}));
+  for(let k=0;k<4;k++){(pine?tiers:blobs).setColorAt(i*4+k,col);(pine?blobs:tiers).setColorAt(i*4+k,col)}
+  return{x:(hash(i)<.5?-1:1)*(ROADW/2+SH+6+hash(i+3)*70),z:hash(i+7)*TREER,s,pine,parts,rot:hash(i+41)*6.3}});
+blobs.instanceColor.needsUpdate=true;tiers.instanceColor.needsUpdate=true;
 const POLEP=70,POLEN=10;
 const pole=inst(new THREE.CylinderGeometry(.12,.15,9,6),new THREE.MeshStandardMaterial({color:'#5b6068'}),POLEN);
 const lamp=inst(new THREE.BoxGeometry(1.2,.22,.5),new THREE.MeshStandardMaterial({color:'#fff0c8',emissive:'#ffd58a',emissiveIntensity:2.2}),POLEN);
@@ -225,15 +230,18 @@ function updateScenery(scroll){
   dash.instanceMatrix.needsUpdate=true;
   for(let j=0;j<2;j++)for(let k=0;k<POSTN;k++){const z=-POSTN*POSTP+40+((k*POSTP+scroll)%(POSTN*POSTP));setI(posts,j*POSTN+k,(j?1:-1)*(ROADW/2+SH+.48),.4,z,.1,.8,.1)}
   posts.instanceMatrix.needsUpdate=true;
-  trees.forEach((t,i)=>{const z=-TREER+60+((t.z+scroll)%TREER);setI(trunk,i,t.x,1.2*t.s,z,t.s,t.s,t.s);setI(crown,i,t.x,(2.4+3.5)*t.s,z,t.s,t.s,t.s)});
-  trunk.instanceMatrix.needsUpdate=true;crown.instanceMatrix.needsUpdate=true;
+  trees.forEach((t,i)=>{const z=-TREER+60+((t.z+scroll)%TREER),k=t.s;setI(trunk,i,t.x,1.5*k,z,k,k,k);
+    t.parts.forEach((p,j)=>{const on=t.pine?tiers:blobs,off=t.pine?blobs:tiers;
+      if(t.pine)setI(on,i*4+j,t.x,p.dy*k,z,p.r*k,p.h*k,p.r*k);else setI(on,i*4+j,t.x+p.dx*k,p.dy*k,z+p.dz*k,p.r*k,p.r*k*.85,p.r*k);
+      setI(off,i*4+j,0,-50,0,.001,.001,.001)})});
+  trunk.instanceMatrix.needsUpdate=true;blobs.instanceMatrix.needsUpdate=true;tiers.instanceMatrix.needsUpdate=true;
   for(let k=0;k<POLEN;k++){const z=-POLEN*POLEP+60+((k*POLEP+scroll)%(POLEN*POLEP)),x=ROADW/2+SH+1.2;setI(pole,k,x,4.5,z,1,1,1);setI(lamp,k,x-.9,9,z,1,1,1)}
   pole.instanceMatrix.needsUpdate=true;lamp.instanceMatrix.needsUpdate=true;
 }
 
 /* ===== vehicles: extruded side profiles, glass greenhouse, wheels with rims, lights ===== */
 const mats={};
-const PAINT=c=>mats['p'+c]||(mats['p'+c]=new THREE.MeshStandardMaterial({color:c,metalness:.55,roughness:.32}));
+const PAINT=c=>mats['p'+c]||(mats['p'+c]=new THREE.MeshStandardMaterial({color:c,metalness:.55,roughness:.28,side:THREE.DoubleSide}));
 const MAT=(c,o)=>mats[c+JSON.stringify(o)]||(mats[c+JSON.stringify(o)]=new THREE.MeshStandardMaterial({color:c,...o}));
 const GLASS=new THREE.MeshStandardMaterial({color:'#0c1218',metalness:.9,roughness:.08});
 const TIRE=new THREE.MeshStandardMaterial({color:'#121212',roughness:.92});
@@ -309,39 +317,80 @@ function semi(g,L,col,cabC,tail){
   for(const s of[-1,1])wheel(g,s*(W/2-.22),-L/2+1.0,.5,.3);
   for(const z of [-L/2+4.6,-L/2+5.85])for(const s of[-1,1]){wheel(g,s*(W/2-.17),z,.5,.28);wheel(g,s*(W/2-.48),z,.5,.28)}
 }
-/* Kenney Car Kit models (CC0 / public domain, kenney.nl), scaled to real-world sizes [length, width, height] in meters */
-const SPECS={
-  car:{sedan:[4.7,1.85,1.45,30],sedan_sports:[4.5,1.85,1.3,12],hatchback_sports:[4.2,1.8,1.4,12],taxi:[4.8,1.85,1.5,4],police_car:[5.0,1.95,1.55,4]},
-  suv:{suv:[4.9,1.95,1.8,30],suv_luxury:[5.1,2.0,1.8,22],van:[5.1,2.0,1.95,12],truck:[5.7,2.0,1.9,22],truck_flat:[5.6,2.0,1.9,8]}
-};
-const TINTS=['#a9b1ba','#6f7883','#4a5058','#d0d4d8','#8f8f96'];
-const MODELS={ready:false};
-function pickModel(type){const e=Object.entries(SPECS[type]);let r=Math.random()*e.reduce((a,[,v])=>a+v[3],0);for(const [n,v] of e){r-=v[3];if(r<=0)return[n,v]}return e[0]}
-async function loadModels(){
-  const L=new GLTFLoader();L.setMeshoptDecoder(MeshoptDecoder);
-  const names=[...Object.keys(SPECS.car),...Object.keys(SPECS.suv)];
-  // models.json (bundled, base64 GLBs) when present; otherwise the CC0 files from the npm CDN
-  let pack=null;try{const r=await fetch('models.json');if(r.ok)pack=await r.json()}catch(e){}
-  const one=n=>pack&&pack[n]?L.parseAsync(Uint8Array.from(atob(pack[n]),c=>c.charCodeAt(0)).buffer,''):L.loadAsync('https://cdn.jsdelivr.net/npm/@netforge/asset-library-files@0.2.0/library/lowpoly/'+n+'.glb');
-  try{
-    const res=await Promise.all(names.map(one));
-    res.forEach((gl,i)=>{gl.scene.traverse(o=>{if(o.isMesh){o.material.roughness=.42;o.material.metalness=.25;o.material.envMapIntensity=.7}});
-      MODELS[names[i]]={scene:gl.scene,size:new THREE.Box3().setFromObject(gl.scene).getSize(new THREE.Vector3())}});
-    MODELS.ready=true;
-  }catch(e){console.warn('Car models unavailable, using built-in shapes',e)}
-}
+/* ===== rounded cars: bodies lofted from superellipse cross-sections (built in code) ===== */
+const KIT=(()=>{
+  const ease=x=>.5-.5*Math.cos(Math.PI*x);
+  function sample(keys,t){
+    for(let i=0;i<keys.length-1;i++){const a=keys[i],b=keys[i+1];if(t<=b[0]){const f=ease((t-a[0])/(b[0]-a[0]||1));return [t,a[1]+(b[1]-a[1])*f,a[2]+(b[2]-a[2])*f,a[3]+(b[3]-a[3])*f]}}
+    return keys[keys.length-1];
+  }
+  function loft(keys,L,W,n,N=30,M=24){
+    const t0=keys[0][0],t1=keys[keys.length-1][0],pos=[],idx=[];
+    for(let i=0;i<N;i++){
+      const u=i/(N-1),t=t0+(t1-t0)*(.5-.5*Math.cos(Math.PI*u)),[,yb,yt,hf]=sample(keys,t),z=(t-.5)*L,yc=(yb+yt)/2,hh=(yt-yb)/2,hw=hf*W/2;
+      for(let j=0;j<M;j++){const a=j/M*2*Math.PI,c=Math.cos(a),s=Math.sin(a);
+        pos.push(hw*Math.sign(c)*Math.pow(Math.abs(c),2/n),yc+hh*Math.sign(s)*Math.pow(Math.abs(s),2/n),z)}
+    }
+    for(let i=0;i<N-1;i++)for(let j=0;j<M;j++){const a=i*M+j,b=i*M+(j+1)%M,c=a+M,d=b+M;idx.push(a,b,c,b,d,c)}
+    // end caps
+    for(const [ring,flip] of [[0,1],[N-1,0]]){const ci=pos.length/3;let cx=0,cy=0,cz=0;for(let j=0;j<M;j++){cx+=pos[(ring*M+j)*3];cy+=pos[(ring*M+j)*3+1];cz+=pos[(ring*M+j)*3+2]}pos.push(cx/M,cy/M,cz/M);
+      for(let j=0;j<M;j++){const a=ring*M+j,b=ring*M+(j+1)%M;flip?idx.push(ci,b,a):idx.push(ci,a,b)}}
+    const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setIndex(idx);g.computeVertexNormals();return g;
+  }
+  // body styles: lower body, greenhouse (glass), roof cap, wheels [z fractions], wheel radius, height
+  const STYLES={
+    sedan:{L:4.75,W:1.86,n:3.2,r:.34,wz:[.2,.8],
+      body:[[0,.34,.62,.82],[.04,.27,.74,.95],[.14,.25,.82,1],[.32,.25,.92,1],[.66,.26,.96,1],[.86,.28,.98,.99],[.97,.31,.9,.95],[1,.36,.68,.84]],
+      cab:[[.29,.86,.9,.9],[.33,.86,1.12,.89],[.43,.86,1.42,.82],[.64,.86,1.44,.8],[.76,.86,1.16,.84],[.82,.86,.98,.86]],roof:[.43,.65]},
+    suv:{L:4.95,W:1.96,n:4,r:.41,wz:[.2,.8],
+      body:[[0,.42,.78,.84],[.04,.36,.98,.95],[.14,.34,1.06,1],[.28,.34,1.12,1],[.9,.35,1.16,1],[.98,.38,1.1,.97],[1,.44,.82,.88]],
+      cab:[[.25,1.04,1.1,.92],[.3,1.04,1.38,.91],[.4,1.04,1.78,.86],[.9,1.04,1.8,.86],[.97,1.04,1.6,.9],[.99,1.04,1.14,.92]],roof:[.4,.93]},
+    van:{L:5.15,W:1.98,n:4.2,r:.38,wz:[.18,.8],
+      body:[[0,.4,.76,.84],[.04,.33,.94,.95],[.14,.31,1.0,1],[.9,.32,1.04,1],[.98,.36,1.0,.97],[1,.42,.8,.88]],
+      cab:[[.13,.96,1.0,.9],[.18,.96,1.3,.9],[.3,.96,1.82,.88],[.92,.96,1.86,.88],[.98,.96,1.7,.9],[1,.96,1.02,.92]],roof:[.3,.95]},
+    pickup:{L:5.75,W:2.0,n:4.2,r:.43,wz:[.17,.75],
+      body:[[0,.44,.82,.85],[.04,.38,1.02,.96],[.12,.36,1.1,1],[.3,.36,1.12,1],[.96,.38,1.12,1],[1,.44,1.0,.94]],
+      cab:[[.27,1.06,1.1,.92],[.31,1.06,1.42,.91],[.39,1.06,1.86,.88],[.53,1.06,1.88,.88],[.56,1.06,1.5,.9],[.57,1.06,1.12,.92]],roof:[.39,.54],bed:[.6,.98]},
+  };
+  const GLASS=new THREE.MeshStandardMaterial({color:'#0c1218',metalness:.9,roughness:.06,side:THREE.DoubleSide});
+  const TIRE=new THREE.MeshStandardMaterial({color:'#141414',roughness:.9});
+  const RIM=new THREE.MeshStandardMaterial({color:'#c3c8ce',metalness:.85,roughness:.25});
+  const TRIM=new THREE.MeshStandardMaterial({color:'#18191c',roughness:.6});
+  const HEAD=new THREE.MeshStandardMaterial({color:'#fff6dc',emissive:'#ffe9b0',emissiveIntensity:1.4});
+  const cache={};
+  function geos(name){
+    if(cache[name])return cache[name];const s=STYLES[name];
+    const g={body:loft(s.body,s.L,s.W,s.n,34,28),cab:loft(s.cab,s.L,s.W,s.n+.6,24,24)};
+    const rk=s.cab.filter(k=>k[0]>=s.roof[0]&&k[0]<=s.roof[1]).map(k=>[k[0],k[2]-.07,k[2]+.012,k[3]*.93]);
+    if(rk.length>=2)g.roof=loft(rk,s.L,s.W,6,16,20);
+    const tire=new THREE.CylinderGeometry(s.r,s.r,.24,22);tire.rotateZ(Math.PI/2);
+    const well=new THREE.CylinderGeometry(s.r+.09,s.r+.09,.16,22,1,false,0,Math.PI);well.rotateZ(Math.PI/2);well.rotateX(Math.PI/2);g.well=well;
+    const hub=new THREE.CylinderGeometry(s.r*.18,s.r*.18,.28,10);hub.rotateZ(Math.PI/2);g.hub=hub;
+    const rim=new THREE.CylinderGeometry(s.r*.6,s.r*.6,.27,16);rim.rotateZ(Math.PI/2);g.tire=tire;g.rim=rim;
+    return cache[name]=g;
+  }
+  return {STYLES,build(name,paint,tail){
+    const s=STYLES[name],g=geos(name),grp=new THREE.Group(),add=(geo,mat,x=0,y=0,z=0)=>{const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);grp.add(m);return m};
+    add(g.body,paint);add(g.cab,GLASS);if(g.roof)add(g.roof,paint);
+    for(const f of s.wz)for(const sd of[-1,1]){const z=(f-.5)*s.L,x=sd*(s.W/2-.1);add(g.well,TRIM,sd*(s.W/2-.07),s.r+.03,z);add(g.tire,TIRE,x,s.r,z);add(g.rim,RIM,x+sd*.006,s.r,z);add(g.hub,TRIM,x+sd*.012,s.r,z)}
+    const B=new THREE.BoxGeometry(1,1,1),box=(w,h,l,x,y,z,m)=>{const o=add(B,m,x,y,z);o.scale.set(w,h,l);return o};
+    const rear=s.body[s.body.length-2],ry=rear[2]-.1,front=s.body[1];
+    box(.46,.12,.34,-s.W/2+.36,ry,s.L/2-.1,tail);box(.46,.12,.34,s.W/2-.36,ry,s.L/2-.1,tail);
+    box(.42,.11,.34,-s.W/2+.38,front[2]-.12,-s.L/2+.1,HEAD);box(.42,.11,.34,s.W/2-.38,front[2]-.12,-s.L/2+.1,HEAD);
+    box(s.W*.9,.16,.1,0,(rear[1]+.08),s.L/2-.05,TRIM);
+    box(.2,.12,.12,-s.W/2-.05,s.cab[1][1]+.08,(s.cab[1][0]-.5)*s.L+.1,paint);box(.2,.12,.12,s.W/2+.05,s.cab[1][1]+.08,(s.cab[1][0]-.5)*s.L+.1,paint);
+    if(s.bed){const z0=(s.bed[0]-.5)*s.L,z1=(s.bed[1]-.5)*s.L;box(s.W*.84,.04,z1-z0,0,1.125,(z0+z1)/2,TRIM)}
+    return {group:grp,L:s.L,W:s.W};
+  }};
+})();
 function buildVehicle(type){
   const g=new THREE.Group(),tail=new THREE.MeshStandardMaterial({color:'#5a0000',emissive:'#ff0a00',emissiveIntensity:.8,toneMapped:false});
   let L,W;
   if(type==='truck'){L=pick([16.6,17.6]);W=2.55;semi(g,L,pick(['#e9e9e4','#c7ccd1','#d8d2c4','#b8bec6','#f4f4f0']),pick(['#2a5fb8','#a8302a','#f2f2ee','#2f6550','#e0a020','#222','#5b1a6a']),tail)}
-  else if(MODELS.ready){
-    const [name,sp]=pickModel(type);[L,W]=sp;const H=sp[2],src=MODELS[name],m=src.scene.clone(true);
-    if(Math.random()<.4){const tint=new THREE.Color(pick(TINTS));m.traverse(o=>{if(o.isMesh){o.material=o.material.clone();o.material.color.copy(tint)}})}
-    m.scale.set(W/src.size.x,H/src.size.y,L/src.size.z);m.rotation.y=Math.PI;g.add(m);
-    box(g,.34,.1,.04,-W/2+.3,H*.5,L/2+.02,tail);box(g,.34,.1,.04,W/2-.3,H*.5,L/2+.02,tail);
+  else{
+    const r=Math.random(),style=type==='car'?'sedan':r<.55?'suv':r<.72?'van':'pickup';
+    const v=KIT.build(style,PAINT(pick(BODYC)),tail),k=.96+Math.random()*.08;v.group.scale.set(1,1,k);g.add(v.group);L=v.L*k;W=v.W;
   }
-  else if(type==='suv'){L=pick([4.9,5.2]);W=1.98;suv(g,L,W,PAINT(pick(BODYC)),tail)}
-  else{L=pick([4.5,4.8]);W=1.84;sedan(g,L,W,PAINT(pick(BODYC)),tail)}
   const sh=new THREE.Mesh(PLANE,SHADOW);sh.rotation.x=-Math.PI/2;sh.scale.set(W*1.2,L*1.04,1);sh.position.y=.015;g.add(sh);
   scene.add(g);
   return{g,tail,len:L/U,type};
@@ -668,7 +717,7 @@ addEventListener('keydown',e=>{
 setMute(AU.on);
 
 S=fresh();
-loadModels().then(()=>{populate();$('begin').disabled=false;$('begin').textContent='Start driving';$('status').textContent=''});
+populate();$('begin').disabled=false;$('begin').textContent='Start driving';$('status').textContent='';
 function frame(ts){
   const dt=Math.min(.05,(ts-(last||ts))/1000);last=ts;
   step(dt);if(S.running)engineUpdate(S.vP);syncScene();render();blinkers();drawFx(dt);
