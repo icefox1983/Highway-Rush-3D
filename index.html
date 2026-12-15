@@ -56,17 +56,19 @@ canvas.gl{position:fixed;inset:0;width:100%;height:100%;display:block}
 }
 </style>
 <div id="hud">
- <div class="gps"><div class="lbl">Your ETA</div><div id="eta">8:03</div><div id="delta" class="late">3m 00s late</div><div class="need">Must arrive by 8:00</div></div>
- <div class="clock"><div class="lbl">Now</div><div id="now">7:00</div><div id="rem">73.5 mi</div></div>
+ <div class="gps"><div class="lbl" id="lEta">Your ETA</div><div id="eta">8:03</div><div id="delta" class="late">3m 00s late</div><div class="need" id="lNeed">Must arrive by 8:00</div></div>
+ <div class="clock"><div class="lbl" id="lNow">Now</div><div id="now">7:00</div><div id="rem">73.5 mi</div></div>
  <div id="status">Loading…</div>
- <div id="dash"><span class="arrow" id="al">◀</span><div class="speedo"><div id="spd">70</div><div class="u">MPH</div></div><span class="arrow" id="ar">▶</span></div>
+ <div id="dash"><span class="arrow" id="al">◀</span><div class="speedo"><div id="spd">70</div><div class="u" id="lMph">MPH</div></div><span class="arrow" id="ar">▶</span></div>
  <button id="mute" aria-label="Music on or off">♪</button>
 </div>
 
 <style>
 #intro{position:fixed;inset:0;z-index:20;overflow:auto;background:rgba(17,20,26,.94);padding:28px 18px 40px}
 #intro[hidden]{display:none}
-.iw{max-width:980px;margin:0 auto}
+.iw{max-width:980px;margin:0 auto;position:relative}
+#lang{position:absolute;right:0;top:4px;min-width:64px;min-height:40px;border-radius:999px;border:2px solid #fff;background:transparent;color:#fff;font-weight:800;font-size:15px;cursor:pointer}
+#intro h1{padding-right:76px}
 #intro h1{margin:0 0 10px;font-size:52px;line-height:1.05;font-weight:800}
 .lead{font-size:20px;margin:0 0 6px;color:#e8ece9}.lead b{color:var(--amber)}
 .sub{margin:0;color:#a7b0b8}
@@ -88,24 +90,25 @@ canvas.gl{position:fixed;inset:0;width:100%;height:100%;display:block}
 </style>
 <section id="intro" aria-label="How to play">
 <div class="iw">
- <h1>Highway Rush 3D</h1>
- <p class="lead">It's 7:00 AM rush hour. Your GPS says you'll arrive at <b id="gpsEta">8:03</b>. You need to be there by <b>8:00</b>.</p>
- <p class="sub"><span id="miles">73.5</span> miles of three-lane highway, from the driver's seat. One hour of driving, played out in one minute.</p>
+ <button id="lang" type="button" aria-label="Language">中文</button>
+ <h1 id="tTitle">Highway Rush 3D</h1>
+ <p class="lead" id="tLead"></p>
+ <p class="sub" id="tSub"></p>
  <div class="modes" role="radiogroup" aria-label="Mode">
-  <button class="mode" data-m="commute" role="radio"><b>Commute</b><span>Signal, and your car merges when it safely can.</span></button>
-  <button class="mode" data-m="city" role="radio"><b>Metropolitan</b><span>Arrows swerve instantly. Cut someone off and you crash. You start 5 minutes late.</span></button>
+  <button class="mode" data-m="commute" role="radio"><b id="mCommB">Commute</b><span id="mCommS"></span></button>
+  <button class="mode" data-m="city" role="radio"><b id="mCityB">Metropolitan</b><span id="mCityS"></span></button>
  </div>
  <div class="rules">
-  <div class="rule"><h2>The goal</h2><p>Arrive by 8:00. Your GPS assumes 70 mph for the rest of the trip.</p></div>
-  <div class="rule"><h2>Change lanes</h2><p id="laneRule">To change lanes, signal left or right. Your car will automatically merge into that lane whenever possible.</p></div>
-  <div class="rule"><h2>Check your mirrors</h2><p>The rear-view and side mirrors show the traffic coming up behind you.</p></div>
+  <div class="rule"><h2 id="rGoalH">The goal</h2><p id="rGoalP"></p></div>
+  <div class="rule"><h2 id="rLaneH">Change lanes</h2><p id="laneRule"></p></div>
+  <div class="rule"><h2 id="rMirH">Check your mirrors</h2><p id="rMirP"></p></div>
  </div>
  <div class="keys">
-  <span><kbd>←</kbd><kbd>A</kbd> <i class="kl">signal</i> left</span>
-  <span><kbd>→</kbd><kbd>D</kbd> <i class="kl">signal</i> right</span>
-  <span id="cancelNote">Opposite key cancels a signal</span>
-  <span>On touch: swipe, or tap the left or right half of the screen</span>
-  <span><kbd>M</kbd> music on/off</span>
+  <span><kbd>←</kbd><kbd>A</kbd> <i id="kL"></i></span>
+  <span><kbd>→</kbd><kbd>D</kbd> <i id="kR"></i></span>
+  <span id="cancelNote"></span>
+  <span id="kTouch"></span>
+  <span><kbd>M</kbd> <i id="kMusic"></i></span>
  </div>
  <button class="start" id="begin" disabled>Loading 3D…</button>
 </div>
@@ -165,6 +168,61 @@ let MODE='commute';try{if(localStorage.getItem('hr3d-mode')==='city')MODE='city'
 /* distance units: game logic works in "units" exactly like the original; 1 unit = 10 m of road */
 const U=10,K=.1468,LW=3.7,AV=17,BV=6,BUF=3,PLEN=4.6/U;
 const NAMES=['left','middle','right'];
+// ===== interface language: English or Chinese (auto from the browser, remembered once chosen) =====
+let LANG='en';try{LANG=localStorage.getItem('hr3d-lang')||((navigator.language||'').toLowerCase().startsWith('zh')?'zh':'en')}catch(e){}
+const TX={
+ en:{title:'Highway Rush 3D',
+  lead:e=>`It's 7:00 AM rush hour. Your GPS says you'll arrive at <b>${e}</b>. You need to be there by <b>8:00</b>.`,
+  sub:mi=>`${mi} miles of three-lane highway, from the driver's seat. One hour of driving, played out in one minute.`,
+  commB:'Commute',commS:'Signal, and your car merges when it safely can.',
+  cityB:'Metropolitan',cityS:'Arrows swerve instantly. Cut someone off and you crash. You start 5 minutes late.',
+  goalH:'The goal',goalP:'Arrive by 8:00. Your GPS assumes 70 mph for the rest of the trip.',
+  laneH:'Change lanes',laneC:'To change lanes, signal left or right. Your car will automatically merge into that lane whenever possible.',
+  laneM:'Press left or right and your car swerves over immediately. If a car is beside you in that lane, you crash. Once you are in, traffic adjusts its spacing around you.',
+  mirH:'Check your mirrors',mirP:'The rear-view and side mirrors show the traffic coming up behind you.',
+  kL:c=>c?'move left':'signal left',kR:c=>c?'move right':'signal right',cancel:'Opposite key cancels a signal',
+  touch:'On touch: swipe, or tap the left or right half of the screen',music:'music on/off',
+  loading:'Loading 3D…',start:'Start driving',other:'中文',
+  eta:'Your ETA',need:'Must arrive by 8:00',now:'Now',mph:'MPH',
+  dur:(m,s)=>m+'m '+s+'s',onTime:'right on 8:00',late:d=>d+' late',early:d=>d+' early',rem:mi=>mi+' mi to go',
+  lane:['left','middle','right'],dir:d=>d<0?'left':'right',
+  sCrashed:'<em>Crashed.</em>',sArrived:'Arrived.',sLook:'<em>Look out!</em>',sMoving:d=>`<em>Moving ${d}…</em>`,
+  sMatch:d=>`<em>Speeds match.</em> Traffic on your ${d} is making room.`,sSig:d=>`<em>Signaling ${d}.</em> Waiting for a gap, or for the lanes to match speed.`,
+  sIn:(l,c)=>`In the ${l} lane.`+(c?' Metropolitan: lane changes are instant.':''),
+  newBest:'New best!',onTimeB:'On time',made:'You made it!',
+  wonP:(t,d,g)=>`Arrived <b>${t}</b> with <b>${d}</b> to spare. You beat the GPS by ${g}.`,
+  close:'So close',missed:'Missed it',way:'Way late',lateH:'Late.',
+  lateP:(t,d,g)=>`Arrived <b>${t}</b>, <b>${d}</b> past 8:00.`+(g?` You still beat the GPS by ${g}.`:''),
+  avg:'avg mph',changes:'lane changes',fast:'in fastest lane',best:t=>`Your best arrival: ${t}`,again:'Drive again',how:'How to play',
+  furthestYet:'Furthest yet',crashH:'Crashed!',crashP:(l,mi,t)=>`You cut into the ${l} lane right on top of another car, ${mi} miles in at ${t}.`,
+  miles:'miles',furthest:'furthest'},
+ zh:{title:'高速冲刺 3D',
+  lead:e=>`早上 7:00，早高峰。导航显示你将在 <b>${e}</b> 到达，可你必须在 <b>8:00</b> 前赶到。`,
+  sub:mi=>`${mi} 英里的三车道高速公路，驾驶座视角。一小时的车程，一分钟开完。`,
+  commB:'新司机',commS:'打转向灯，车会在安全时自动并线。',
+  cityB:'老司机',cityS:'方向键直接变道。强行加塞就会撞车。开局已经晚了 5 分钟。',
+  goalH:'目标',goalP:'在 8:00 前到达。导航按剩余路程 70 英里/时计算到达时间。',
+  laneH:'变道',laneC:'按左或右打转向灯，车会在可以变道时自动并入该车道。',
+  laneM:'按左或右，车立刻变道。如果那条车道上正好有车在你旁边，就会撞车。并进去之后，前后的车会自动调整车距。',
+  mirH:'看后视镜',mirP:'车内后视镜和两侧后视镜显示从后面开过来的车。',
+  kL:c=>c?'向左变道':'左转向灯',kR:c=>c?'向右变道':'右转向灯',cancel:'按反方向键取消转向灯',
+  touch:'触屏：左右滑动，或点屏幕左半边或右半边',music:'音乐开关',
+  loading:'正在加载 3D…',start:'开始驾驶',other:'EN',
+  eta:'预计到达',need:'必须 8:00 前到达',now:'现在',mph:'英里/时',
+  dur:(m,s)=>m+'分'+s+'秒',onTime:'正好 8:00',late:d=>'晚 '+d,early:d=>'早 '+d,rem:mi=>'还剩 '+mi+' 英里',
+  lane:['左侧','中间','右侧'],dir:d=>d<0?'左':'右',
+  sCrashed:'<em>撞车了。</em>',sArrived:'已到达。',sLook:'<em>小心！</em>',sMoving:d=>`<em>正在向${d}变道…</em>`,
+  sMatch:d=>`<em>车速一致。</em>${d}侧车道正在让出空位。`,sSig:d=>`<em>已打${d}转向灯。</em>等待空档，或等两条车道车速接近。`,
+  sIn:(l,c)=>`在${l}车道。`+(c?' 老司机模式：变道立刻完成。':''),
+  newBest:'新纪录！',onTimeB:'准时',made:'赶上了！',
+  wonP:(t,d,g)=>`<b>${t}</b> 到达，提前了 <b>${d}</b>。比导航快了 ${g}。`,
+  close:'就差一点',missed:'没赶上',way:'迟到很久',lateH:'迟到了。',
+  lateP:(t,d,g)=>`<b>${t}</b> 到达，比 8:00 晚了 <b>${d}</b>。`+(g?`不过还是比导航快了 ${g}。`:''),
+  avg:'平均时速',changes:'变道次数',fast:'在最快车道',best:t=>`你的最佳到达时间：${t}`,again:'再开一次',how:'玩法说明',
+  furthestYet:'最远纪录',crashH:'撞车了！',crashP:(l,mi,t)=>`你在 ${t} 强行切进${l}车道，正好撞上旁边的车。已行驶 ${mi} 英里。`,
+  miles:'英里',furthest:'最远'}
+};
+const L=()=>TX[LANG];
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const pick=a=>a[Math.floor(Math.random()*a.length)];
 const gauss=()=>{let u=0;while(!u)u=Math.random();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*Math.random())};
@@ -744,22 +802,22 @@ function render(){
 
 /* ===== HUD ===== */
 const fmt=(sec,withS)=>{sec=Math.round(sec);let h=Math.floor(sec/3600)%12||12,m=Math.floor(sec/60)%60,s=sec%60;return h+':'+String(m).padStart(2,'0')+(withS?':'+String(s).padStart(2,'0'):'')};
-const dur=s=>{s=Math.round(Math.abs(s));return Math.floor(s/60)+'m '+String(s%60).padStart(2,'0')+'s'};
+const dur=s=>{s=Math.round(Math.abs(s));return L().dur(Math.floor(s/60),String(s%60).padStart(2,'0'))};
 function hud(){
   const e=eta(),d=e-TARGET;
   $('eta').textContent=fmt(e);
-  const del=$('delta');del.textContent=Math.abs(d)<1?'right on 8:00':dur(d)+(d>0?' late':' early');del.className=d>0?'late':'early';
-  $('now').textContent=fmt(START+S.t);$('rem').textContent=Math.max(0,S.rem).toFixed(1)+' mi to go';
+  const del=$('delta');del.textContent=Math.abs(d)<1?L().onTime:d>0?L().late(dur(d)):L().early(dur(d));del.className=d>0?'late':'early';
+  $('now').textContent=fmt(START+S.t);$('rem').textContent=L().rem(Math.max(0,S.rem).toFixed(1));
   $('spd').textContent=Math.round(S.vP);
-  let st;const dir=S.sig<0?'left':'right';
+  let st;const T=L(),dir=T.dir(S.sig);
   if(!S.running&&!S.over)st='';
-  else if(S.crashed)st='<em>Crashed.</em>';
-  else if(S.over)st='Arrived.';
-  else if(S.crash)st='<em>Look out!</em>';
-  else if(S.merging)st=`<em>Moving ${dir}…</em>`;
-  else if(S.sig&&S.pending)st=`<em>Speeds match.</em> Traffic on your ${dir} is making room.`;
-  else if(S.sig)st=`<em>Signaling ${dir}.</em> Waiting for a gap, or for the lanes to match speed.`;
-  else st=`In the ${NAMES[S.lane]} lane.`+(MODE==='city'?' Metropolitan: lane changes are instant.':'');
+  else if(S.crashed)st=T.sCrashed;
+  else if(S.over)st=T.sArrived;
+  else if(S.crash)st=T.sLook;
+  else if(S.merging)st=T.sMoving(dir);
+  else if(S.sig&&S.pending)st=T.sMatch(dir);
+  else if(S.sig)st=T.sSig(dir);
+  else st=T.sIn(T.lane[S.lane],MODE==='city');
   $('status').innerHTML=st;
 }
 function blinkers(){const on=S.sig&&S.ph%2===0;$('al').classList.toggle('on',on&&S.sig<0);$('ar').classList.toggle('on',on&&S.sig>0)}
@@ -791,13 +849,14 @@ function finish(){
   if(rec){try{localStorage.setItem(MODE==='city'?'hr3d-best-cityt':'hr3d-best',ta)}catch(e){}}
   const nb=best()||ta;engineStop();stinger(win);
   card.className='card '+(win?'win':'lose');if(win)confetti();else document.body.classList.add('lost');
-  card.innerHTML=(win?`<span class="badge">${rec?'New best!':'On time'}</span><h2>You made it!</h2>
-  <p style="font-size:19px">Arrived <b>${fmt(ta,true)}</b> with <b>${dur(d)}</b> to spare. You beat the GPS by ${dur(ta-(START+TRIP))}.</p>`
-  :`<span class="badge">${d<30?'So close':d<90?'Missed it':'Way late'}</span><h2>Late.</h2>
-  <p style="font-size:19px">Arrived <b>${fmt(ta,true)}</b>, <b>${dur(d)}</b> past 8:00.${ta<START+TRIP?` You still beat the GPS by ${dur(START+TRIP-ta)}.`:''}</p>`)
-  +`<div class="stats"><div><b>${avg.toFixed(1)}</b><span>avg mph</span></div><div><b>${S.changes}</b><span>lane changes</span></div><div><b>${Math.round(S.fastT/S.t*100)}%</b><span>in fastest lane</span></div></div>
-  <p style="opacity:.8;font-size:14px">Your best arrival: ${fmt(nb,true)}</p>
-  <button class="go" id="go">Drive again</button><button class="ghost" id="howto">How to play</button>`;
+  const T=L();
+  card.innerHTML=(win?`<span class="badge">${rec?T.newBest:T.onTimeB}</span><h2>${T.made}</h2>
+  <p style="font-size:19px">${T.wonP(fmt(ta,true),dur(d),dur(ta-(START+TRIP)))}</p>`
+  :`<span class="badge">${d<30?T.close:d<90?T.missed:T.way}</span><h2>${T.lateH}</h2>
+  <p style="font-size:19px">${T.lateP(fmt(ta,true),dur(d),ta<START+TRIP?dur(START+TRIP-ta):'')}</p>`)
+  +`<div class="stats"><div><b>${avg.toFixed(1)}</b><span>${T.avg}</span></div><div><b>${S.changes}</b><span>${T.changes}</span></div><div><b>${Math.round(S.fastT/S.t*100)}%</b><span>${T.fast}</span></div></div>
+  <p style="opacity:.8;font-size:14px">${T.best(fmt(nb,true))}</p>
+  <button class="go" id="go">${T.again}</button><button class="ghost" id="howto">${T.how}</button>`;
   $('go').onclick=start;$('howto').onclick=()=>{ov.hidden=true;intro.hidden=false};ov.hidden=false;hud();
 }
 function signal(dir){
@@ -822,14 +881,15 @@ function crashNow(){
   // you spin away from the impact and slide; the other car is shoved and spins the other way
   S.yaw=0;S.w=-C.dir*(5.5+Math.random()*2.5);S.slide=0;S.sv=-C.dir*2.2;S.roll=S.vP;
   const c=C.car;if(c){c.hitR=0;c.hw=C.dir*(3+Math.random()*2)*(c.s>0?-1:1);c.hitX=0;c.hv=C.dir*3.5}
-  engineStop();crashSound();squeal(1.5,.75,.15);document.body.classList.add('crashed');
+  engineStop();crashSound();squeal(1.5,.75,.15,true);document.body.classList.add('crashed');
   crackGlass(C.dir);mirrorsOn(false);
   card.className='card lose';
   const mi=DIST-S.rem,b=bestCity(),rec=mi>b;if(rec){try{localStorage.setItem('hr3d-best-city',mi)}catch(e){}}
-  card.innerHTML=`<span class="badge">${rec&&b?'Furthest yet':'Metropolitan'}</span><h2>Crashed!</h2>
-  <p style="font-size:19px">You cut into the ${NAMES[C.tg]} lane right on top of another car, ${mi.toFixed(1)} miles in at ${fmt(START+S.t)}.</p>
-  <div class="stats"><div><b>${mi.toFixed(1)}</b><span>miles</span></div><div><b>${S.changes}</b><span>lane changes</span></div><div><b>${Math.max(mi,b).toFixed(1)}</b><span>furthest</span></div></div>
-  <button class="go" id="go">Drive again</button><button class="ghost" id="howto">How to play</button>`;
+  const T=L();
+  card.innerHTML=`<span class="badge">${rec&&b?T.furthestYet:T.cityB}</span><h2>${T.crashH}</h2>
+  <p style="font-size:19px">${T.crashP(T.lane[C.tg],mi.toFixed(1),fmt(START+S.t))}</p>
+  <div class="stats"><div><b>${mi.toFixed(1)}</b><span>${T.miles}</span></div><div><b>${S.changes}</b><span>${T.changes}</span></div><div><b>${Math.max(mi,b).toFixed(1)}</b><span>${T.furthest}</span></div></div>
+  <button class="go" id="go">${T.again}</button><button class="ghost" id="howto">${T.how}</button>`;
   setTimeout(()=>{if(!S.crashed)return;document.body.classList.add('lost');$('go').onclick=start;$('howto').onclick=()=>{ov.hidden=true;intro.hidden=false};ov.hidden=false},2600);
   $('go').onclick=start;$('howto').onclick=()=>{ov.hidden=true;intro.hidden=false};hud();
 }
@@ -865,10 +925,10 @@ function crackGlass(dir){
   }
   crk.style.opacity=1;
 }
-function squeal(len,vol,delay=0){
+function squeal(len,vol,delay=0,drop=false){
   if(!AU.c)return;const c=AU.c,t=c.currentTime+delay;
   const o=c.createOscillator(),fm=c.createOscillator(),fmg=c.createGain(),bp=c.createBiquadFilter(),g=c.createGain();
-  o.type='sawtooth';o.frequency.setValueAtTime(1350+Math.random()*250,t);o.frequency.linearRampToValueAtTime(1050,t+len);
+  o.type='sawtooth';const f0=1350+Math.random()*250;o.frequency.setValueAtTime(f0,t);if(drop)o.frequency.linearRampToValueAtTime(f0*.75,t+len);
   fm.frequency.value=27+Math.random()*12;fmg.gain.value=90;fm.connect(fmg);fmg.connect(o.frequency);
   bp.type='bandpass';bp.frequency.value=2300;bp.Q.value=4;
   g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(vol*.5,t+.04);g.gain.setValueAtTime(vol*.5,t+len*.6);g.gain.exponentialRampToValueAtTime(0.0001,t+len);
@@ -877,20 +937,52 @@ function squeal(len,vol,delay=0){
   env(ng,t,.03,vol*.35,len);s.connect(nf);nf.connect(ng);ng.connect(AU.sfx);s.start(t);s.stop(t+len+.05);
 }
 function bestCity(){try{return+localStorage.getItem('hr3d-best-city')||0}catch(e){return 0}}
+// crash: a layered impact. Body thump, crumpling sheet metal, ringing panels, a windshield shattering
+// into falling glass, and debris scraping the road
 function crashSound(){
-  if(!AU.c)return;const c=AU.c,t=c.currentTime;AU.live=false;
-  const s=c.createBufferSource(),f=c.createBiquadFilter(),g=c.createGain();s.buffer=AU.noise;s.loop=true;f.type='lowpass';f.frequency.setValueAtTime(2600,t);f.frequency.exponentialRampToValueAtTime(220,t+1.2);
-  env(g,t,.003,1.2,1.3);s.connect(f);f.connect(g);g.connect(AU.sfx);s.start(t);s.stop(t+1.5);
-  kick(t,1);kick(t+.09,.6);
-  for(let k=0;k<7;k++)tone('square',900+Math.random()*2400,t+.05+Math.random()*.5,.002,.06,.12,AU.sfx);   // glass and metal bits
+  if(!AU.c)return;const c=AU.c,t=c.currentTime,out=AU.sfx,rnd=(a,b)=>a+Math.random()*(b-a);AU.live=false;
+  const pan=p=>{if(!c.createStereoPanner)return out;const n=c.createStereoPanner();n.pan.value=p;n.connect(out);return n};
+  const burst=(at,len,type,freq,q,peak,dest,att=.002)=>{const s=c.createBufferSource(),f=c.createBiquadFilter(),g=c.createGain();
+    s.buffer=AU.noise;s.loop=true;s.playbackRate.value=rnd(.8,1.25);f.type=type;f.frequency.value=freq;f.Q.value=q;env(g,at,att,peak,len);
+    s.connect(f);f.connect(g);g.connect(dest||out);s.start(at,Math.random()*.5);s.stop(at+att+len+.05)};
+  // 1. the hit: a broadband slam with a heavy but short low end
+  burst(t,.22,'highpass',180,.7,1.1);burst(t,.5,'lowpass',900,.8,.9);kick(t,.7);
+  // 2. sheet metal crumpling: a quick ragged series of mid-band crunches
+  for(let k=0;k<14;k++){const at=t+.01+Math.pow(Math.random(),1.6)*.42;burst(at,rnd(.03,.11),'bandpass',rnd(500,2600),rnd(2,6),rnd(.25,.6),pan(rnd(-.6,.6)))}
+  // 3. panels ringing: inharmonic metallic partials that decay over a second
+  for(const f of[317,743,1187,1730,2410,3360]){const o=c.createOscillator(),g=c.createGain();o.type='sine';o.frequency.value=f*rnd(.97,1.03);
+    env(g,t+.005,.002,rnd(.03,.07),rnd(.5,1.2));o.connect(g);g.connect(out);o.start(t);o.stop(t+1.4)}
+  // 4. windshield: a sharp crack, a bright shatter hiss, then hundreds of glass pieces tinkling down
+  const gt=t+.03;burst(gt,.05,'highpass',2500,.7,.95,pan(0));burst(gt+.01,.9,'highpass',4500,.6,.35,pan(0),.01);
+  burst(gt+.02,.35,'bandpass',6500,1.2,.3,pan(.3));
+  for(let k=0;k<90;k++){const at=gt+.02+Math.pow(Math.random(),2.2)*1.6,o=c.createOscillator(),g=c.createGain(),f=rnd(2800,9500);
+    o.type=Math.random()<.5?'sine':'triangle';o.frequency.setValueAtTime(f,at);o.frequency.exponentialRampToValueAtTime(f*rnd(.94,.99),at+.08);
+    env(g,at,.001,rnd(.02,.09)*(1-(at-gt)/2),rnd(.02,.09));o.connect(g);g.connect(pan(rnd(-.8,.8)));o.start(at);o.stop(at+.14)}
+  for(let k=0;k<26;k++){const at=gt+.05+Math.pow(Math.random(),1.8)*1.4;burst(at,rnd(.01,.04),'highpass',rnd(5000,9000),.7,rnd(.08,.22),pan(rnd(-.8,.8)))}
+  // 5. debris and the car scraping along the road while it spins
+  const s=c.createBufferSource(),f=c.createBiquadFilter(),g=c.createGain(),lfo=c.createOscillator(),lg=c.createGain();
+  s.buffer=AU.noise;s.loop=true;f.type='bandpass';f.frequency.setValueAtTime(1300,t+.2);f.frequency.exponentialRampToValueAtTime(400,t+1.8);f.Q.value=1.2;
+  g.gain.setValueAtTime(0.0001,t+.15);g.gain.exponentialRampToValueAtTime(.22,t+.3);g.gain.exponentialRampToValueAtTime(0.0001,t+1.9);
+  lfo.frequency.value=13;lg.gain.value=.08;lfo.connect(lg);lg.connect(g.gain);
+  s.connect(f);f.connect(g);g.connect(out);s.start(t+.15);s.stop(t+2);lfo.start(t+.15);lfo.stop(t+2);
 }
 function setMode(m){MODE=m;try{localStorage.setItem('hr3d-mode',m)}catch(e){}
-  setDist();$('gpsEta').textContent=m==='city'?'8:05':'8:03';$('miles').textContent=DIST.toFixed(1);if(S&&!S.running&&!S.over){S.rem=DIST;hud()}
-  document.querySelectorAll('.mode').forEach(b=>b.setAttribute('aria-checked',b.dataset.m===m));
-  $('laneRule').textContent=m==='city'?'Press left or right and your car swerves over immediately. If a car is beside you in that lane, you crash. Once you are in, traffic adjusts its spacing around you.':'To change lanes, signal left or right. Your car will automatically merge into that lane whenever possible.';
-  document.querySelectorAll('.kl').forEach(k=>k.textContent=m==='city'?'move':'signal');$('cancelNote').style.display=m==='city'?'none':'';
+  setDist();if(S&&!S.running&&!S.over){S.rem=DIST;hud()}
+  document.querySelectorAll('.mode').forEach(b=>b.setAttribute('aria-checked',b.dataset.m===m));applyLang();
 }
-document.querySelectorAll('.mode').forEach(b=>b.onclick=()=>setMode(b.dataset.m));setMode(MODE);
+function applyLang(){
+  const T=L(),c=MODE==='city',put=(id,h)=>{const e=$(id);if(e)e.innerHTML=h};
+  document.documentElement.lang=LANG==='zh'?'zh-CN':'en';document.title=T.title;
+  put('tTitle',T.title);put('tLead',T.lead(c?'8:05':'8:03'));put('tSub',T.sub(DIST.toFixed(1)));
+  put('mCommB',T.commB);put('mCommS',T.commS);put('mCityB',T.cityB);put('mCityS',T.cityS);
+  put('rGoalH',T.goalH);put('rGoalP',T.goalP);put('rLaneH',T.laneH);put('laneRule',c?T.laneM:T.laneC);put('rMirH',T.mirH);put('rMirP',T.mirP);
+  put('kL',T.kL(c));put('kR',T.kR(c));put('cancelNote',T.cancel);$('cancelNote').style.display=c?'none':'';put('kTouch',T.touch);put('kMusic',T.music);
+  put('lEta',T.eta);put('lNeed',T.need);put('lNow',T.now);put('lMph',T.mph);put('lang',T.other);
+  const bg=$('begin');bg.textContent=bg.disabled?T.loading:T.start;if(S)hud();
+}
+document.querySelectorAll('.mode').forEach(b=>b.onclick=()=>setMode(b.dataset.m));
+$('lang').onclick=()=>{LANG=LANG==='zh'?'en':'zh';try{localStorage.setItem('hr3d-lang',LANG)}catch(e){}applyLang()};
+setMode(MODE);
 $('begin').onclick=start;$('mute').onclick=()=>setMute(!AU.on);
 let sw=null;const cv=renderer.domElement;
 cv.addEventListener('pointerdown',e=>{sw={x:e.clientX,y:e.clientY};try{cv.setPointerCapture(e.pointerId)}catch(_){}});
@@ -910,7 +1002,7 @@ addEventListener('keydown',e=>{
 setMute(AU.on);
 
 S=fresh();
-populate();$('begin').disabled=false;$('begin').textContent='Start driving';$('status').textContent='';
+populate();$('begin').disabled=false;$('begin').textContent=L().start;$('status').textContent='';
 function frame(ts){
   const dt=Math.min(.05,(ts-(last||ts))/1000);last=ts;
   step(dt);if(S.running)engineUpdate(S.vP);syncScene();render();blinkers();drawFx(dt);
