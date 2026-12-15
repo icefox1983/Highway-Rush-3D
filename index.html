@@ -200,10 +200,10 @@ const TX={
   lead:e=>`早上 7:00，早高峰。导航显示你将在 <b>${e}</b> 到达，可你必须在 <b>8:00</b> 前赶到。`,
   sub:mi=>`${mi} 英里的三车道高速公路，驾驶座视角。一小时的车程，一分钟开完。`,
   commB:'新司机',commS:'打转向灯，车会在安全时自动并线。',
-  cityB:'老司机',cityS:'方向键直接变道。强行加塞就会撞车。开局已经晚了 5 分钟。',
+  cityB:'老司机',cityS:'立刻变道，可能撞车。开局晚 5 分钟。',
   goalH:'目标',goalP:'在 8:00 前到达。导航按剩余路程 70 英里/时计算到达时间。',
   laneH:'变道',laneC:'按左或右打转向灯，车会在可以变道时自动并入该车道。',
-  laneM:'按左或右，车立刻变道。如果那条车道上正好有车在你旁边，就会撞车。并进去之后，前后的车会自动调整车距。',
+  laneM:'按左或右，立刻变道。旁边有车就会撞车。',
   mirH:'看后视镜',mirP:'车内后视镜和两侧后视镜显示从后面开过来的车。',
   kL:c=>c?'向左变道':'左转向灯',kR:c=>c?'向右变道':'右转向灯',cancel:'按反方向键取消转向灯',
   touch:'触屏：左右滑动，或点屏幕左半边或右半边',music:'音乐开关',
@@ -932,14 +932,14 @@ function squeal(len,vol,delay=0,drop=false){
   if(!AU.c)return;const c=AU.c,t=c.currentTime+delay,end=t+len+.06,rnd=(a,b)=>a+Math.random()*(b-a);
   if(!SQC){SQC=new Float32Array(1024);for(let i=0;i<1024;i++){const x=i/511.5-1;SQC[i]=Math.tanh(x*6)}}
   const sh=c.createWaveShaper();sh.curve=SQC;
-  const bp=c.createBiquadFilter();bp.type='bandpass';bp.frequency.value=rnd(1000,1250);bp.Q.value=1.6;
-  const pk=c.createBiquadFilter();pk.type='peaking';pk.frequency.value=rnd(2100,2600);pk.Q.value=5;pk.gain.value=9;
+  const bp=c.createBiquadFilter();bp.type='bandpass';bp.frequency.value=rnd(1400,1700);bp.Q.value=1.6;
+  const pk=c.createBiquadFilter();pk.type='peaking';pk.frequency.value=rnd(2800,3300);pk.Q.value=5;pk.gain.value=9;
   const amp=c.createGain(),g=c.createGain();amp.gain.value=.55;
   g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(vol*.42,t+.025);g.gain.setValueAtTime(vol*.42,t+len*.65);g.gain.exponentialRampToValueAtTime(0.0001,t+len);
   // random pitch wobble: low-passed noise pushing all the oscillators around
   const wn=c.createBufferSource(),wf=c.createBiquadFilter(),wg=c.createGain();wn.buffer=AU.noise;wn.loop=true;wf.type='lowpass';wf.frequency.value=35;wg.gain.value=rnd(140,200);
   wn.connect(wf);wf.connect(wg);wn.start(t,Math.random()*.4);wn.stop(end);
-  const f0=rnd(640,760);
+  const f0=rnd(900,1050);
   for(const [r,typ,lv] of[[1,'sawtooth',.5],[1.017,'sawtooth',.45],[1.49,'square',.22],[2.03,'sawtooth',.18]]){
     const o=c.createOscillator(),og=c.createGain();o.type=typ;o.frequency.setValueAtTime(f0*r,t);if(drop)o.frequency.linearRampToValueAtTime(f0*r*.75,t+len);
     wg.connect(o.frequency);og.gain.value=lv;o.connect(og);og.connect(sh);o.start(t);o.stop(end)}
@@ -947,7 +947,7 @@ function squeal(len,vol,delay=0,drop=false){
   for(const [fq,dp] of[[rnd(44,52),.3],[rnd(61,73),.2]]){const l=c.createOscillator(),lg=c.createGain();l.type='square';l.frequency.value=fq;lg.gain.value=dp;l.connect(lg);lg.connect(amp.gain);l.start(t);l.stop(end)}
   sh.connect(bp);bp.connect(pk);pk.connect(amp);amp.connect(g);g.connect(AU.sfx);
   // gritty road noise under it
-  for(const [ty,fq,q,lv] of[['bandpass',1700,1.2,.4],['highpass',3200,.7,.18]]){
+  for(const [ty,fq,q,lv] of[['bandpass',2300,1.2,.4],['highpass',4000,.7,.18]]){
     const n=c.createBufferSource(),nf=c.createBiquadFilter(),ng=c.createGain();n.buffer=AU.noise;n.loop=true;nf.type=ty;nf.frequency.value=fq;nf.Q.value=q;
     env(ng,t,.02,vol*lv,len);n.connect(nf);nf.connect(ng);ng.connect(AU.sfx);n.start(t,Math.random()*.4);n.stop(end)}
 }
