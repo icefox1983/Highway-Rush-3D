@@ -809,7 +809,7 @@ function hud(){
   const del=$('delta');del.textContent=Math.abs(d)<1?L().onTime:d>0?L().late(dur(d)):L().early(dur(d));del.className=d>0?'late':'early';
   $('now').textContent=fmt(START+S.t);$('rem').textContent=L().rem(Math.max(0,S.rem).toFixed(1));
   $('spd').textContent=Math.round(S.vP);
-  let st;const T=L(),dir=T.dir(S.sig);
+  let st;const T=L(),dir=T.dir(S.sig||(S.merging?Math.sign(S.lane-S.fromX):S.crash?S.crash.dir:0));
   if(!S.running&&!S.over)st='';
   else if(S.crashed)st=T.sCrashed;
   else if(S.over)st=T.sArrived;
@@ -874,7 +874,7 @@ function swerve(dir){
   const hit=S.cars[tg].find(c=>{const s2=c.s+(S.v[tg]+c.dv-S.vP)*K*tc;return Math.abs(s2)<(c.len+PLEN)/2-.02});
   S.changes++;squeal(.38,.5);
   if(hit){S.crash={dir,from:S.x,tg,car:hit,t:0,dur:tc};return}
-  S.merging=true;S.from=S.lane;S.fromX=S.x;S.lane=tg;S.mergeT=0;S.mdur=SWERVE;S.sig=dir;S.ph=0;
+  S.merging=true;S.from=S.lane;S.fromX=S.x;S.lane=tg;S.mergeT=0;S.mdur=SWERVE;   // no turn signal: the metropolitan way
 }
 function crashNow(){
   const C=S.crash;S.crashed=true;S.over=true;S.running=false;S.shake=1;S.sig=0;S.ct=0;
@@ -925,16 +925,31 @@ function crackGlass(dir){
   }
   crk.style.opacity=1;
 }
+// tire squeal: rubber stick-slip. Rough detuned saws, clipped hard, with a jittery pitch and a fast
+// stuttering chatter, over a gritty band of road noise
+let SQC=null;
 function squeal(len,vol,delay=0,drop=false){
-  if(!AU.c)return;const c=AU.c,t=c.currentTime+delay;
-  const o=c.createOscillator(),fm=c.createOscillator(),fmg=c.createGain(),bp=c.createBiquadFilter(),g=c.createGain();
-  o.type='sawtooth';const f0=640+Math.random()*120;o.frequency.setValueAtTime(f0,t);if(drop)o.frequency.linearRampToValueAtTime(f0*.75,t+len);
-  fm.frequency.value=27+Math.random()*12;fmg.gain.value=90;fm.connect(fmg);fmg.connect(o.frequency);
-  bp.type='bandpass';bp.frequency.value=1150;bp.Q.value=3;
-  g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(vol*.5,t+.04);g.gain.setValueAtTime(vol*.5,t+len*.6);g.gain.exponentialRampToValueAtTime(0.0001,t+len);
-  o.connect(bp);bp.connect(g);g.connect(AU.sfx);o.start(t);fm.start(t);o.stop(t+len+.05);fm.stop(t+len+.05);
-  const s=c.createBufferSource(),nf=c.createBiquadFilter(),ng=c.createGain();s.buffer=AU.noise;s.loop=true;nf.type='bandpass';nf.frequency.value=1700;nf.Q.value=1.5;
-  env(ng,t,.03,vol*.35,len);s.connect(nf);nf.connect(ng);ng.connect(AU.sfx);s.start(t);s.stop(t+len+.05);
+  if(!AU.c)return;const c=AU.c,t=c.currentTime+delay,end=t+len+.06,rnd=(a,b)=>a+Math.random()*(b-a);
+  if(!SQC){SQC=new Float32Array(1024);for(let i=0;i<1024;i++){const x=i/511.5-1;SQC[i]=Math.tanh(x*6)}}
+  const sh=c.createWaveShaper();sh.curve=SQC;
+  const bp=c.createBiquadFilter();bp.type='bandpass';bp.frequency.value=rnd(1000,1250);bp.Q.value=1.6;
+  const pk=c.createBiquadFilter();pk.type='peaking';pk.frequency.value=rnd(2100,2600);pk.Q.value=5;pk.gain.value=9;
+  const amp=c.createGain(),g=c.createGain();amp.gain.value=.55;
+  g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(vol*.42,t+.025);g.gain.setValueAtTime(vol*.42,t+len*.65);g.gain.exponentialRampToValueAtTime(0.0001,t+len);
+  // random pitch wobble: low-passed noise pushing all the oscillators around
+  const wn=c.createBufferSource(),wf=c.createBiquadFilter(),wg=c.createGain();wn.buffer=AU.noise;wn.loop=true;wf.type='lowpass';wf.frequency.value=35;wg.gain.value=rnd(140,200);
+  wn.connect(wf);wf.connect(wg);wn.start(t,Math.random()*.4);wn.stop(end);
+  const f0=rnd(640,760);
+  for(const [r,typ,lv] of[[1,'sawtooth',.5],[1.017,'sawtooth',.45],[1.49,'square',.22],[2.03,'sawtooth',.18]]){
+    const o=c.createOscillator(),og=c.createGain();o.type=typ;o.frequency.setValueAtTime(f0*r,t);if(drop)o.frequency.linearRampToValueAtTime(f0*r*.75,t+len);
+    wg.connect(o.frequency);og.gain.value=lv;o.connect(og);og.connect(sh);o.start(t);o.stop(end)}
+  // stick-slip chatter: two uneven square tremolos on the level
+  for(const [fq,dp] of[[rnd(44,52),.3],[rnd(61,73),.2]]){const l=c.createOscillator(),lg=c.createGain();l.type='square';l.frequency.value=fq;lg.gain.value=dp;l.connect(lg);lg.connect(amp.gain);l.start(t);l.stop(end)}
+  sh.connect(bp);bp.connect(pk);pk.connect(amp);amp.connect(g);g.connect(AU.sfx);
+  // gritty road noise under it
+  for(const [ty,fq,q,lv] of[['bandpass',1700,1.2,.4],['highpass',3200,.7,.18]]){
+    const n=c.createBufferSource(),nf=c.createBiquadFilter(),ng=c.createGain();n.buffer=AU.noise;n.loop=true;nf.type=ty;nf.frequency.value=fq;nf.Q.value=q;
+    env(ng,t,.02,vol*lv,len);n.connect(nf);nf.connect(ng);ng.connect(AU.sfx);n.start(t,Math.random()*.4);n.stop(end)}
 }
 function bestCity(){try{return+localStorage.getItem('hr3d-best-city')||0}catch(e){return 0}}
 // crash: a layered impact. Body thump, crumpling sheet metal, ringing panels, a windshield shattering
