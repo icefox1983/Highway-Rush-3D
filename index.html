@@ -159,9 +159,9 @@ const THREE=window.THREE;
 const $=id=>document.getElementById(id);
 /* ===== game constants: identical to the top-down Highway Rush ===== */
 const MIN=62,MAX=78,BASE=70,TOL=2.5,TS=60,START=19*3600,TARGET=20*3600;
-// trip length sets the GPS's starting ETA: 73.5 mi at 70 mph = 8:03; metropolitan is 75.8 mi = 8:05
+// trip length sets the GPS's starting ETA at 70 mph: commute 72.3 mi = 8:02; metropolitan 73.5 mi = 8:03
 let DIST=73.5,TRIP=DIST/BASE*3600;
-function setDist(){DIST=MODE==='city'?BASE*65/60:73.5;TRIP=DIST/BASE*3600}
+function setDist(){DIST=BASE*(MODE==='city'?63:62)/60;TRIP=DIST/BASE*3600}
 const LOWD=4,HIGHD=8,TAU=130,RATE=2.4/60,INERT=38,NS=1.2,NT=60,MERGE=.8,SWERVE=.42;
 // game mode: 'commute' (signal and wait for a safe merge) or 'city' = Metropolitan (instant swerves, you can crash)
 let MODE='commute';try{if(localStorage.getItem('hr3d-mode')==='city')MODE='city'}catch(e){}
@@ -174,8 +174,8 @@ const TX={
  en:{title:'Highway Rush 3D',
   lead:e=>`It's 7:00 AM rush hour. Your GPS says you'll arrive at <b>${e}</b>. You need to be there by <b>8:00</b>.`,
   sub:mi=>`${mi} miles of three-lane highway, from the driver's seat. One hour of driving, played out in one minute.`,
-  commB:'Commute',commS:'Signal, and your car merges when it safely can. You start 3 minutes late.',
-  cityB:'Metropolitan',cityS:'Arrows swerve instantly. Cut someone off and you crash. You start 5 minutes late.',
+  commB:'Commute',commS:'Signal, and your car merges when it safely can. You start 2 minutes late.',
+  cityB:'Metropolitan',cityS:'Arrows swerve instantly. Cut someone off and you crash. You start 3 minutes late.',
   goalH:'The goal',goalP:'Arrive by 8:00. Your GPS assumes 70 mph for the rest of the trip.',
   laneH:'Change lanes',laneC:'To change lanes, signal left or right. Your car will automatically merge into that lane whenever possible.',
   laneM:'Press left or right and your car swerves over immediately. If a car is beside you in that lane, you crash. Once you are in, traffic adjusts its spacing around you.',
@@ -199,8 +199,8 @@ const TX={
  zh:{title:'高速冲刺 3D',
   lead:e=>`早上 7:00，早高峰。导航显示你将在 <b>${e}</b> 到达，可你必须在 <b>8:00</b> 前赶到。`,
   sub:mi=>`${mi} 英里的三车道高速公路，驾驶座视角。一小时的车程，一分钟开完。`,
-  commB:'新司机',commS:'打转向灯，安全时自动并线。开局晚 3 分钟。',
-  cityB:'老司机',cityS:'立刻变道，可能撞车。开局晚 5 分钟。',
+  commB:'新司机',commS:'打转向灯，安全时自动并线。开局晚 2 分钟。',
+  cityB:'老司机',cityS:'立刻变道，可能撞车。开局晚 3 分钟。',
   goalH:'目标',goalP:'在 8:00 前到达。导航按剩余路程 70 英里/时计算到达时间。',
   laneH:'变道',laneC:'按左或右打转向灯，车会在可以变道时自动并入该车道。',
   laneM:'按左或右，立刻变道。旁边有车就会撞车。',
@@ -988,7 +988,7 @@ function setMode(m){MODE=m;try{localStorage.setItem('hr3d-mode',m)}catch(e){}
 function applyLang(){
   const T=L(),c=MODE==='city',put=(id,h)=>{const e=$(id);if(e)e.innerHTML=h};
   document.documentElement.lang=LANG==='zh'?'zh-CN':'en';document.title=T.title;
-  put('tTitle',T.title);put('tLead',T.lead(c?'8:05':'8:03'));put('tSub',T.sub(DIST.toFixed(1)));
+  put('tTitle',T.title);put('tLead',T.lead(c?'8:03':'8:02'));put('tSub',T.sub(DIST.toFixed(1)));
   put('mCommB',T.commB);put('mCommS',T.commS);put('mCityB',T.cityB);put('mCityS',T.cityS);
   put('rGoalH',T.goalH);put('rGoalP',T.goalP);put('rLaneH',T.laneH);put('laneRule',c?T.laneM:T.laneC);put('rMirH',T.mirH);put('rMirP',T.mirP);
   put('kL',T.kL(c));put('kR',T.kR(c));put('cancelNote',T.cancel);$('cancelNote').style.display=c?'none':'';put('kTouch',T.touch);put('kMusic',T.music);
